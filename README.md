@@ -94,7 +94,7 @@ professional pentest or legal advice.
 Requires Python 3.10+. No third-party packages.
 
 ```bash
-git clone https://github.com/Sifatuzzahan/atto-shohoj-osint-toolkit.git
+git clone https://github.com/AttoShohoj/atto-shohoj-osint-toolkit.git
 cd atto-shohoj-osint-toolkit
 
 python3 -m osint_toolkit phone +8801712345678      # offline
