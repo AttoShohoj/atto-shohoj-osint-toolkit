@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atto-shohoj-osint-toolkit"
+version = "0.3.0"
+description = "Public-data OSINT checks (phone, username, IP, domain) for authorized investigation. Standard library only."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Sifatuzzahan, Atto Shohoj" }]
+keywords = ["osint", "cybersecurity", "education", "authorized-use"]
+dependencies = []
+
+[project.scripts]
+osint-toolkit = "osint_toolkit.cli:main"
+
+[tool.setuptools]
+packages = ["osint_toolkit"]
