@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import re
 import socket
 import struct
 import urllib.error
+import urllib.parse
 import urllib.request
 
 USER_AGENT = "AttoShohojOSINTToolkit/0.1 (+authorized-use research tool)"
@@ -23,6 +25,61 @@ _DOMAIN_RE = re.compile(
 
 RECORD_TYPES = {"A": 1, "NS": 2, "CNAME": 5, "SOA": 6, "MX": 15, "TXT": 16, "AAAA": 28}
 _TYPE_NAMES = {v: k for k, v in RECORD_TYPES.items()}
+
+
+# ------------------------------------------------------------ TCP/proxy ----
+def _proxy_for(host: str) -> str | None:
+    """HTTP proxy URL from the environment, honouring NO_PROXY."""
+    no_proxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
+    for entry in no_proxy.split(","):
+        entry = entry.strip().lower().lstrip(".")
+        if entry and (entry == "*" or host.lower() == entry
+                      or host.lower().endswith("." + entry)):
+            return None
+    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+        value = os.environ.get(name)
+        if value:
+            return value
+    return None
+
+
+def connect_tcp(host: str, port: int, timeout: float = 10.0) -> socket.socket:
+    """Open a TCP connection, tunnelling through an HTTP proxy if set.
+
+    Direct sockets ignore HTTPS_PROXY, so behind a proxy a raw TLS
+    handshake hits the proxy itself and fails with WRONG_VERSION_NUMBER,
+    making healthy sites look broken. When a proxy is configured, send
+    an HTTP CONNECT first so the socket really reaches ``host:port``.
+    """
+    proxy = _proxy_for(host)
+    if not proxy:
+        return socket.create_connection((host, port), timeout=timeout)
+    parsed = urllib.parse.urlparse(
+        proxy if "://" in proxy else "http://" + proxy)
+    if parsed.scheme not in ("http", "") or not parsed.hostname:
+        raise ConnectionError(f"Unsupported proxy: {parsed.scheme or proxy}")
+    sock = socket.create_connection(
+        (parsed.hostname, parsed.port or 8080), timeout=timeout)
+    try:
+        request = (f"CONNECT {host}:{port} HTTP/1.1\r\n"
+                   f"Host: {host}:{port}\r\n"
+                   "Proxy-Connection: keep-alive\r\n\r\n")
+        sock.sendall(request.encode("ascii"))
+        response = b""
+        while b"\r\n\r\n" not in response and len(response) < 65536:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            response += chunk
+        status_line = response.split(b"\r\n", 1)[0].decode("latin-1")
+        parts = status_line.split(" ", 2)
+        if len(parts) < 2 or parts[1] != "200":
+            raise ConnectionError(
+                f"Proxy CONNECT to {host}:{port} failed: {status_line}")
+        return sock
+    except Exception:
+        sock.close()
+        raise
 
 
 # ---------------------------------------------------------------- RDAP ----

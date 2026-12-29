@@ -107,6 +107,44 @@ class PostureTests(unittest.TestCase):
         fails = [c for c in data["checks"] if c["status"] == "fail"]
         self.assertTrue(all(c["fix"] for c in fails))
 
+    def test_tls_network_block_is_warn_not_fail(self):
+        # Behind a proxy/firewall the handshake may never complete;
+        # that must not fail a site whose certificate may be fine.
+        import ssl as _ssl
+        http = fake_http({"https://example.com/": (200, {}, ""),
+                          "http://example.com/": (301, {
+                              "location": "https://example.com/"}, "")})
+
+        def blocked(host):
+            raise _ssl.SSLEOFError("EOF occurred in violation of protocol")
+
+        data = check_website("example.com", http_fetcher=http,
+                             doh_fetcher=fake_doh({}), tls_fetcher=blocked)
+        tls = [c for c in data["checks"]
+               if c["name"] == "TLS certificate"][0]
+        self.assertEqual(tls["status"], "warn")
+
+        def untrusted(host):
+            raise _ssl.SSLCertVerificationError("self signed certificate")
+
+        data = check_website("example.com", http_fetcher=http,
+                             doh_fetcher=fake_doh({}), tls_fetcher=untrusted)
+        tls = [c for c in data["checks"]
+               if c["name"] == "TLS certificate"][0]
+        self.assertEqual(tls["status"], "fail")
+
+    def test_proxy_env_honoured_with_no_proxy(self):
+        import os
+        from unittest import mock
+        from osint_toolkit.network import _proxy_for
+        env = {"HTTPS_PROXY": "http://127.0.0.1:8080",
+               "NO_PROXY": "localhost,.internal.example"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(_proxy_for("example.com"),
+                             "http://127.0.0.1:8080")
+            self.assertIsNone(_proxy_for("localhost"))
+            self.assertIsNone(_proxy_for("app.internal.example"))
+
     def test_grade_boundaries(self):
         self.assertEqual(grade_for(95), "A")
         self.assertEqual(grade_for(75), "B")

@@ -8,14 +8,13 @@ attempts. Only run it on sites you own or are authorized to assess.
 """
 from __future__ import annotations
 
-import socket
 import ssl
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
 from .doh import doh_query, txt_records
-from .network import validate_domain
+from .network import connect_tcp, validate_domain
 
 USER_AGENT = "AttoShohojOSINTToolkit/0.2 (+authorized-use posture check)"
 DKIM_SELECTORS = ("google", "default", "selector1", "selector2", "mail", "dkim")
@@ -54,7 +53,7 @@ def _lower(headers) -> dict:
 def tls_info(host: str, timeout: float = 10.0) -> dict:
     """TLS certificate summary for host:443."""
     context = ssl.create_default_context()
-    with socket.create_connection((host, 443), timeout=timeout) as sock:
+    with connect_tcp(host, 443, timeout=timeout) as sock:
         with context.wrap_socket(sock, server_hostname=host) as tls:
             cert = tls.getpeercert()
             version = tls.version()
@@ -159,10 +158,20 @@ def check_website(value: str, http_fetcher=None, tls_fetcher=None,
                                  f"({days} days left), issuer "
                                  f"{cert.get('issuer') or 'unknown'}, "
                                  f"{cert.get('tls_version') or ''}."))
-    except Exception as exc:
+    except ssl.SSLCertVerificationError:
         checks.append(_check("TLS certificate", "fail",
-                             f"TLS handshake failed ({type(exc).__name__}).",
+                             "Certificate could not be verified "
+                             "(expired, self-signed or wrong host).",
                              "Install a valid, trusted TLS certificate."))
+    except Exception as exc:
+        # A handshake that never completes (proxy, firewall, blocked
+        # egress) says nothing about the certificate itself, so do not
+        # fail the site for this network's limits.
+        checks.append(_check("TLS certificate", "warn",
+                             "Could not verify the certificate from this "
+                             f"network ({type(exc).__name__}); the site "
+                             "may still have a valid certificate.",
+                             "Re-run from another network to confirm."))
 
     # Security headers
     def header_check(name, key, fix, predicate=None, warn_only=False):
