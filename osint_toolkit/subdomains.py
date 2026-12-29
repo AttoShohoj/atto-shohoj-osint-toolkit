@@ -10,6 +10,8 @@ domains to find forgotten services before attackers do.
 """
 from __future__ import annotations
 
+from . import __version__
+
 import json
 import socket
 import urllib.request
@@ -17,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .network import validate_domain
 
-USER_AGENT = "AttoShohojOSINTToolkit/0.2 (+authorized-use research tool)"
+USER_AGENT = f"AttoShohojOSINTToolkit/{__version__} (+authorized-use research tool)"
 
 WORDLIST = (
     "www", "mail", "webmail", "smtp", "pop", "imap", "ftp", "ssh", "vpn",

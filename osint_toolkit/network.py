@@ -6,6 +6,8 @@ No port scanning, no traffic interception, nothing intrusive.
 """
 from __future__ import annotations
 
+from . import __version__
+
 import ipaddress
 import json
 import os
@@ -16,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-USER_AGENT = "AttoShohojOSINTToolkit/0.1 (+authorized-use research tool)"
+USER_AGENT = f"AttoShohojOSINTToolkit/{__version__} (+authorized-use research tool)"
 RDAP_BASE = "https://rdap.org"
 DNS_SERVER = "8.8.8.8"
 _DOMAIN_RE = re.compile(

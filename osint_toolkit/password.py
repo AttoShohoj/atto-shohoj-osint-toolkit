@@ -7,12 +7,14 @@ leaves the device. It is OFF by default.
 """
 from __future__ import annotations
 
+from . import __version__
+
 import hashlib
 import math
 import re
 import urllib.request
 
-USER_AGENT = "AttoShohojOSINTToolkit/0.2 (+authorized-use research tool)"
+USER_AGENT = f"AttoShohojOSINTToolkit/{__version__} (+authorized-use research tool)"
 HIBP_RANGE_URL = "https://api.pwnedpasswords.com/range/{}"
 
 # Tiny sample of notoriously common passwords/words (illustrative).

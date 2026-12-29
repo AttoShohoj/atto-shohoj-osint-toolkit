@@ -8,6 +8,8 @@ attempts. Only run it on sites you own or are authorized to assess.
 """
 from __future__ import annotations
 
+from . import __version__
+
 import ssl
 import urllib.error
 import urllib.request
@@ -16,7 +18,7 @@ from datetime import datetime, timezone
 from .doh import doh_query, txt_records
 from .network import connect_tcp, validate_domain
 
-USER_AGENT = "AttoShohojOSINTToolkit/0.2 (+authorized-use posture check)"
+USER_AGENT = f"AttoShohojOSINTToolkit/{__version__} (+authorized-use posture check)"
 DKIM_SELECTORS = ("google", "default", "selector1", "selector2", "mail", "dkim")
 
 

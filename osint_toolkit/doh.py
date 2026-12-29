@@ -5,11 +5,13 @@ Used for record types that are awkward over plain UDP from some networks
 """
 from __future__ import annotations
 
+from . import __version__
+
 import json
 import urllib.parse
 import urllib.request
 
-USER_AGENT = "AttoShohojOSINTToolkit/0.2 (+authorized-use research tool)"
+USER_AGENT = f"AttoShohojOSINTToolkit/{__version__} (+authorized-use research tool)"
 DOH_URL = "https://cloudflare-dns.com/dns-query"
 
 

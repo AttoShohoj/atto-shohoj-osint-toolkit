@@ -2,11 +2,22 @@
 
 Binds to 127.0.0.1 by default. Searches are processed in memory and are
 never stored or logged. English/Bangla UI toggle for Bangladeshi users.
+
+Hardening (v0.3.2): the API requires a per-session token embedded only in
+the page this server serves, a localhost Host header (DNS-rebinding
+defence), a same-origin Origin header when one is sent, and an
+application/json Content-Type (CSRF defence). Responses carry CSP,
+frame, referrer and related security headers.
 """
 from __future__ import annotations
 
+import hmac
 import json
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+from . import __version__
 
 from .codec import run_codec
 from .email_check import check_email
@@ -23,6 +34,108 @@ from .url_check import check_url
 from .username import check_username
 
 MAX_BODY = 8192
+
+# Per-process fallback token; make_server() gives each server its own.
+SESSION_TOKEN = secrets.token_urlsafe(32)
+TOKEN_PLACEHOLDER = "__ATTO_SESSION_TOKEN__"
+TOKEN_HEADER = "X-Toolkit-Token"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; "
+        "script-src 'unsafe-inline'; connect-src 'self'; "
+        "img-src data:; base-uri 'none'; form-action 'none'; "
+        "frame-ancestors 'none'"
+    ),
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cache-Control": "no-store",
+}
+
+
+def _hostname(host_header: str | None) -> str | None:
+    """Hostname part of a Host header value, lower-cased, or None."""
+    if not host_header:
+        return None
+    try:
+        return urlparse(f"//{host_header.strip()}").hostname
+    except ValueError:
+        return None
+
+
+def host_allowed(host_header: str | None,
+                 bound_host: str | None = None) -> bool:
+    """True only for localhost Host headers (plus an explicitly bound host).
+
+    This is the DNS-rebinding defence: a rebinding domain resolves to
+    127.0.0.1 but still sends its own name in Host, so it is rejected.
+    """
+    name = _hostname(host_header)
+    if name is None:
+        return False
+    if name in LOCAL_HOSTS:
+        return True
+    # If the operator explicitly bound a specific non-wildcard address
+    # (for example a LAN IP), that exact host is allowed too.
+    if bound_host and bound_host not in ("0.0.0.0", "::"):
+        return name == bound_host.strip().lower().strip("[]")
+    return False
+
+
+def origin_allowed(origin: str | None, host_header: str | None) -> bool:
+    """True when Origin is absent or exactly same-origin with Host."""
+    if not origin:
+        return True
+    try:
+        parsed = urlparse(origin.strip())
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    return parsed.netloc.lower() == (host_header or "").strip().lower()
+
+
+def validate_request(headers, bound_host: str | None = None,
+                     token: str = SESSION_TOKEN,
+                     require_token: bool = True,
+                     require_json: bool = True):
+    """Validate an API request. Returns None if OK, else (status, payload).
+
+    `headers` is any mapping with .get(), e.g. http.client.HTTPMessage
+    or a plain dict (keys are matched case-insensitively for dicts).
+    """
+    def get(name):
+        value = headers.get(name)
+        if value is None and isinstance(headers, dict):
+            for key, val in headers.items():
+                if key.lower() == name.lower():
+                    return val
+        return value
+
+    host = get("Host")
+    if not host_allowed(host, bound_host):
+        return 403, {"error": "Forbidden host."}
+    if not origin_allowed(get("Origin"), host):
+        return 403, {"error": "Cross-origin requests are not allowed."}
+    if require_json:
+        content_type = (get("Content-Type") or "").split(";")[0].strip().lower()
+        if content_type != "application/json":
+            return 415, {"error": "Content-Type must be application/json."}
+    if require_token:
+        supplied = get(TOKEN_HEADER) or ""
+        if not hmac.compare_digest(str(supplied), token):
+            return 403, {"error": "Missing or invalid session token. "
+                                  "Reload the toolkit page and retry."}
+    return None
+
+
+def render_page(token: str = SESSION_TOKEN) -> bytes:
+    """The UI page with this server's session token embedded."""
+    return PAGE.replace(TOKEN_PLACEHOLDER, token).encode("utf-8")
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -154,6 +267,7 @@ PAGE = r"""<!DOCTYPE html>
   <footer id="footer"></footer>
 </div>
 <script>
+const SESSION_TOKEN = "__ATTO_SESSION_TOKEN__";
 const I18N = {
   en: {
     tagline: "Cyber Security \u2022 Ethical Hacking \u2022 Public-data checks only",
@@ -365,7 +479,8 @@ async function run() {
   result.innerHTML = `<p class="note">${esc(I18N[lang].checking)}</p>`;
   try {
     const res = await fetch("/api/" + current, {
-      method: "POST", headers: {"Content-Type": "application/json"},
+      method: "POST", headers: {"Content-Type": "application/json",
+        "X-Toolkit-Token": SESSION_TOKEN},
       body: JSON.stringify({value, hibp: $("hibp").checked,
         subtool: $("subtool").value, authorized: $("authorized").checked,
         operation: $("codec-op").value, decode: $("decode").checked})});
@@ -473,52 +588,119 @@ def handle_check(tool: str, value: str, hibp: bool = False) -> tuple[int, dict]:
     return 404, {"error": "Unknown tool."}
 
 
+
+class ToolkitServer(ThreadingHTTPServer):
+    """Threading server carrying its own per-session API token."""
+
+    daemon_threads = True
+
+    def __init__(self, server_address, handler_class, token=None):
+        self.session_token = token or secrets.token_urlsafe(32)
+        super().__init__(server_address, handler_class)
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AttoShohojOSINT/0.3"
+    server_version = f"AttoShohojOSINT/{__version__}"
+    sys_version = ""
 
     def log_message(self, *_args):  # keep searches out of logs
         pass
+
+    @property
+    def _token(self) -> str:
+        return getattr(self.server, "session_token", SESSION_TOKEN)
+
+    @property
+    def _bound_host(self) -> str:
+        return str(self.server.server_address[0])
+
+    def _security_headers(self) -> None:
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
 
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Content-Type-Options", "nosniff")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_json(self, status: int, data: dict) -> None:
+        self._send(status, json.dumps(data).encode("utf-8"),
+                   "application/json")
+
+    def _check_host_origin(self) -> bool:
+        """Host + Origin gate for page/health requests."""
+        problem = validate_request(self.headers, self._bound_host,
+                                   token=self._token,
+                                   require_token=False,
+                                   require_json=False)
+        if problem is not None:
+            status, data = problem
+            self._send_json(status, data)
+            return False
+        return True
+
     def do_GET(self) -> None:
+        if not self._check_host_origin():
+            return
         if self.path in ("/", "/index.html"):
-            self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            self._send(200, render_page(self._token),
+                       "text/html; charset=utf-8")
         elif self.path == "/health":
             self._send(200, b'{"ok": true}', "application/json")
         else:
-            self._send(404, b'{"error": "Not found."}', "application/json")
+            self._send_json(404, {"error": "Not found."})
 
     def do_HEAD(self) -> None:
+        if not host_allowed(self.headers.get("Host"), self._bound_host):
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self._security_headers()
+            self.end_headers()
+            return
         if self.path in ("/", "/index.html", "/health"):
-            body = PAGE.encode("utf-8") if self.path != "/health" else b"{}"
+            body = (render_page(self._token) if self.path != "/health"
+                    else b"{}")
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type",
+                             "text/html; charset=utf-8"
+                             if self.path != "/health"
+                             else "application/json")
             self.send_header("Content-Length", str(len(body)))
+            self._security_headers()
             self.end_headers()
         else:
             self.send_response(404)
             self.send_header("Content-Length", "0")
+            self._security_headers()
             self.end_headers()
 
     def do_POST(self) -> None:
         if not self.path.startswith("/api/"):
-            self._send(404, b'{"error": "Not found."}', "application/json")
+            self._send_json(404, {"error": "Not found."})
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        problem = validate_request(self.headers, self._bound_host,
+                                   token=self._token)
+        if problem is not None:
+            status, data = problem
+            self._send_json(status, data)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
         if length <= 0 or length > MAX_BODY:
-            self._send(400, b'{"error": "Bad request body."}', "application/json")
+            self._send_json(400, {"error": "Bad request body."})
             return
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
-            self._send(400, b'{"error": "Body must be JSON."}', "application/json")
+            self._send_json(400, {"error": "Body must be JSON."})
+            return
+        if not isinstance(payload, dict):
+            self._send_json(400, {"error": "Body must be a JSON object."})
             return
         tool = self.path[len("/api/"):]
         if tool == "pentester":
@@ -536,11 +718,12 @@ class Handler(BaseHTTPRequestHandler):
             status, data = handle_check(tool,
                                         str(payload.get("value", "")),
                                         hibp=bool(payload.get("hibp")))
-        self._send(status, json.dumps(data).encode("utf-8"), "application/json")
+        self._send_json(status, data)
 
 
-def make_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((host, port), Handler)
+def make_server(host: str = "127.0.0.1", port: int = 8765,
+                token: str | None = None) -> ToolkitServer:
+    return ToolkitServer((host, port), Handler, token=token)
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765) -> None:

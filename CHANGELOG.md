@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to the Atto Shohoj OSINT Toolkit are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versions follow semantic versioning.
+
+## [0.3.2] - 2026-12-29
+
+### Security
+
+- Hardened the local web UI against CSRF and DNS rebinding: API calls now
+  require a per-session token embedded only in the served page, a
+  localhost `Host` header, a same-origin `Origin` header when one is sent,
+  and an `application/json` Content-Type.
+- Web UI responses now send a Content-Security-Policy, `X-Frame-Options:
+  DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`,
+  `Cross-Origin-Resource-Policy: same-origin`, a restrictive
+  Permissions-Policy, and `Cache-Control: no-store`.
+
+### Changed
+
+- Every User-Agent and the web server version string now derive from the
+  single `__version__` value, so they can no longer drift apart.
+- README rewritten to be sharper for hackers and defenders: tagline,
+  badges, terminal examples, and Pentester Mode up front, with the
+  authorized-use framing kept explicit throughout.
+
+### Added
+
+- `CHANGELOG.md`, `SECURITY.md`, and a GitHub Actions workflow that runs
+  the fully offline test suite on every push and pull request.
+- Offline tests for the web UI hardening and version consistency.
+
+## [0.3.1] - 2026-12-29
+
+### Fixed
+
+- TLS checks no longer false-fail behind an HTTP proxy: the toolkit now
+  tunnels through the proxy with CONNECT to the real site, and when the
+  network blocks verification it reports a warning instead of a failure,
+  so good certificates do not produce a wrong grade.
+
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- First public release: public-data OSINT checks (phone, username, IP,
+  domain, email, URL, subdomains, hash, password), a website security
+  posture score (A-F), and an authorization-gated Pentester Mode (port
+  scan, HTTP deep check, JWT analyzer, codec, takeover hint, TLS deep
+  check, tech fingerprint).
+- English/Bangla local web UI, JSON/HTML report export, zero
+  dependencies, Python standard library only.
+- Deliberately no brute force, exploits, payloads, or phishing tooling.

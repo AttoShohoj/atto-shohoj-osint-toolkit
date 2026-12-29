@@ -6,13 +6,15 @@ verify manually before drawing conclusions about a real person.
 """
 from __future__ import annotations
 
+from . import __version__
+
 import re
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 
-USER_AGENT = "AttoShohojOSINTToolkit/0.1 (+authorized-use research tool)"
+USER_AGENT = f"AttoShohojOSINTToolkit/{__version__} (+authorized-use research tool)"
 
 # (site name, profile URL template). Public profile pages only.
 SITES: list[tuple[str, str]] = [
