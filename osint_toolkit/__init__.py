@@ -5,7 +5,7 @@ phone number parsing, username presence, IP and domain lookups.
 Standard library only. Original code, MIT licensed.
 """
 
-__version__ = "0.3.2"
+__version__ = "0.4.0"
 USER_AGENT = (
     f"AttoShohojOSINTToolkit/{__version__} "
     "(+authorized-use research tool)"

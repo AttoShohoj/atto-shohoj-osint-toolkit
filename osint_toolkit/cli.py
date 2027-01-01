@@ -7,6 +7,7 @@ import json
 import sys
 
 from . import __version__
+from .business import check_business, lead_csv
 from .email_check import check_email
 from .hash_id import identify_hash
 from .codec import OPERATIONS, run_codec
@@ -99,6 +100,14 @@ def main(argv: list[str] | None = None) -> int:
                        help="Website security posture score (TLS, headers, "
                             "SPF/DMARC/DKIM, security.txt)")
     p.add_argument("domain")
+    _add_common(p)
+
+    p = sub.add_parser("business",
+                       help="Published business contact, social links and "
+                            "owner/designation from public pages")
+    p.add_argument("target", help="domain or URL, e.g. example.com")
+    p.add_argument("--csv", metavar="PATH",
+                   help="Also save a one-row lead-sheet CSV to PATH")
     _add_common(p)
 
     p = sub.add_parser("url", help="Inspect a URL: redirects, TLS, phishing flags")
@@ -264,6 +273,48 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Note: {note}")
 
         return _emit(data, args, "Website posture report", show_posture)
+
+    if cmd == "business":
+        data = check_business(args.target)
+        if getattr(args, "csv", None) and data.get("valid"):
+            try:
+                with open(args.csv, "w", encoding="utf-8", newline="") as fh:
+                    fh.write(lead_csv(data))
+                print(f"Lead CSV saved: {args.csv}", file=sys.stderr)
+            except OSError as exc:
+                print(f"CSV failed: {exc}", file=sys.stderr)
+
+        def show_business(d):
+            if not d.get("valid"):
+                print(f"Error: {d.get('error')}")
+                return
+            org = d.get("organization") or {}
+            print(f"\nBusiness: {org.get('name') or d['domain']}  ({d['website']})")
+            for person in d.get("people") or []:
+                title = person["designation"] or "designation not publicly found"
+                print(f"Owner/founder: {person['name']} - {title} "
+                      f"(confidence {person['confidence']}, source {person['source']})")
+            for email in d.get("business_emails") or []:
+                print(f"Business email: {email['email']}  (source {email['source']})")
+            for email in d.get("personal_looking_emails") or []:
+                print(f"Personal-looking email (flagged, not a business "
+                      f"contact): {email['email']}  (source {email['source']})")
+            for social in d.get("social_links") or []:
+                print(f"{social['platform']}: {social['url']}")
+            for phone in d.get("phones") or []:
+                print(f"Business phone: {phone['phone']}  (source {phone['source']})")
+            for address in d.get("addresses") or []:
+                print(f"Address: {address['address']}  (source {address['source']})")
+            print(f"Contact form: {'yes' if d['contact_form']['found'] else 'not found'}")
+            if d.get("technology_hints"):
+                print("Technology hints: " + ", ".join(d["technology_hints"]))
+            print("\nExposure summary:")
+            for line in d.get("exposure_summary") or []:
+                print(f"  - {line}")
+            for note in d.get("notes") or []:
+                print(f"Note: {note}")
+
+        return _emit(data, args, "Public business information", show_business)
 
     if cmd == "url":
         data = check_url(args.url)

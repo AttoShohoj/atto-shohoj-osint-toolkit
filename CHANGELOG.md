@@ -4,6 +4,26 @@ All notable changes to the Atto Shohoj OSINT Toolkit are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow semantic versioning.
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- New `business` command and web UI tab: reads a capped set of same-origin
+  public pages a business itself publishes (homepage, contact, about,
+  team, `/.well-known/security.txt`) and extracts only published
+  information, each item with its source page: business contact emails,
+  social profile links, published phone/address, contact-form presence,
+  organization name/logo, technology hints, and owner/founder name with
+  designation (from About/Team text and JSON-LD structured data) with a
+  confidence level. Includes an exposure summary and a one-row lead-sheet
+  CSV export (`--csv`), plus the usual `--json`/`--report`.
+- Personal-looking free-mail addresses found on a page are flagged
+  separately and never presented as business contacts. No breach/leak
+  data, no email-pattern guessing, and privacy-protected registration
+  details are never unmasked; a designation that is not published is
+  reported as not publicly found, never guessed.
+- Offline fixture tests for the new check (no live network in tests).
+
 ## [0.3.2] - 2026-12-29
 
 ### Security

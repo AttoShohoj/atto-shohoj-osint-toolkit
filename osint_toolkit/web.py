@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 from . import __version__
 
+from .business import check_business
 from .codec import run_codec
 from .email_check import check_email
 from .jwt_tool import analyse_jwt
@@ -200,6 +201,26 @@ PAGE = r"""<!DOCTYPE html>
   .note { color:var(--muted); font-size:13px; margin-top:10px; line-height:1.55; }
   .err { color:var(--bad); }
   .grade { font-size:44px; font-weight:800; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+           gap:14px; margin-top:14px; }
+  .card { background:var(--panel2); border:1px solid var(--line);
+          border-radius:14px; padding:16px; }
+  .card h3 { margin:0 0 10px; font-size:12px; letter-spacing:.14em;
+             text-transform:uppercase; color:#d4af37; }
+  .card .row2 { padding:8px 0; border-bottom:1px solid var(--line); }
+  .card .row2:last-child { border-bottom:0; }
+  .person-name { font-size:19px; font-weight:750; }
+  .designation { color:var(--accent2); font-weight:650; margin-top:2px; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px;
+           font-size:11px; font-weight:750; text-transform:uppercase; }
+  .badge.high { background:rgba(52,211,153,.16); color:var(--good);
+                border:1px solid rgba(52,211,153,.45); }
+  .badge.medium { background:rgba(251,191,36,.14); color:var(--warn);
+                  border:1px solid rgba(251,191,36,.45); }
+  .badge.low { background:rgba(248,113,113,.14); color:var(--bad);
+               border:1px solid rgba(248,113,113,.45); }
+  .src { font-size:12px; color:var(--muted); margin-top:4px; }
+  .hero-name { font-size:26px; font-weight:800; margin:4px 0 2px; }
   .downloads { display:none; gap:8px; margin-top:16px; }
   .downloads button { padding:9px 16px; border-radius:10px; cursor:pointer;
     border:1px solid var(--line); background:var(--panel2); color:var(--text); }
@@ -289,6 +310,8 @@ const I18N = {
         "Public DNS records (A, AAAA, MX, NS, TXT, CNAME) plus RDAP registration."],
       email: ["Email", "Email address", "e.g. admin@example.com",
         "Format, MX, SPF and DMARC checks from public DNS. No mail is sent and no mailbox is probed."],
+      business: ["Business", "Business domain or URL", "e.g. example.com",
+        "Published business contact email, social links and owner name with designation from the site's own public pages (home, contact, about, team, security.txt), each with its source. Personal-looking free-mail is flagged, never treated as a business contact."],
       posture: ["Website Posture", "Your website domain", "e.g. example.com",
         "Security score for a site you own: TLS certificate, HTTPS redirect, security headers, SPF/DMARC/DKIM, security.txt."],
       url: ["URL", "Suspicious link", "e.g. https://example.com/login",
@@ -324,6 +347,8 @@ const I18N = {
         "পাবলিক DNS রেকর্ড (A, AAAA, MX, NS, TXT, CNAME) ও RDAP রেজিস্ট্রেশন।"],
       email: ["ইমেইল", "ইমেইল অ্যাড্রেস", "যেমন: admin@example.com",
         "পাবলিক DNS থেকে ফরম্যাট, MX, SPF ও DMARC চেক। কোনো মেইল পাঠানো হয় না, মেইলবক্সও পরীক্ষা করা হয় না।"],
+      business: ["ব্যবসার তথ্য", "ব্যবসার ডোমেইন বা লিংক", "যেমন: example.com",
+        "সাইটের নিজের প্রকাশ্য পেজ (হোম, কন্টাক্ট, অ্যাবাউট, টিম, security.txt) থেকে প্রকাশিত ব্যবসার ইমেইল, সোশ্যাল লিংক ও মালিকের নাম-পদবি, প্রতিটার source সহ। ব্যক্তিগত ধরনের ফ্রি-মেইল আলাদা করে flag করা হয়, ব্যবসার যোগাযোগ ধরা হয় না।"],
       posture: ["ওয়েবসাইট সিকিউরিটি", "আপনার ওয়েবসাইটের ডোমেইন", "যেমন: example.com",
         "নিজের সাইটের সিকিউরিটি স্কোর: TLS সার্টিফিকেট, HTTPS রিডাইরেক্ট, সিকিউরিটি হেডার, SPF/DMARC/DKIM, security.txt।"],
       url: ["লিংক চেক", "সন্দেহজনক লিংক", "যেমন: https://example.com/login",
@@ -415,7 +440,45 @@ function show(data) {
     result.innerHTML = `<p class="err">${esc(data.error)}</p>`; return;
   }
   let html = "";
-  if (data.grade) {
+  if (data.exposure_summary && data.business_emails) {
+    const org = data.organization || {};
+    const src = u => u ? `<div class="src">Source: <a href="${esc(u)}"
+      target="_blank" rel="noopener noreferrer">${esc(u)}</a></div>` : "";
+    const emailRows = list => list.length ? list.map(e =>
+      `<div class="row2"><strong>${esc(e.email)}</strong>
+       <div class="note">${esc(e.category)}</div>${src(e.source)}</div>`).join("")
+      : `<p class="note">None published on the pages checked.</p>`;
+    const people = (data.people || []).length ? data.people.map(person =>
+      `<div class="row2"><span class="person-name">${esc(person.name)}</span>
+       <span class="badge ${esc(person.confidence)}">${esc(person.confidence)} confidence</span>
+       <div class="designation">${esc(person.designation ||
+         "Designation not publicly found")}</div>${src(person.source)}</div>`).join("")
+      : `<p class="note">No owner/founder name published on the pages checked.</p>`;
+    const socials = (data.social_links || []).length ? data.social_links.map(s =>
+      `<div class="row2"><strong>${esc(s.platform)}</strong><br>
+       <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a>
+       ${src(s.source)}</div>`).join("")
+      : `<p class="note">No social profile links published.</p>`;
+    let contact = (data.phones || []).map(p =>
+      `<div class="row2"><strong>Phone:</strong> ${esc(p.phone)}${src(p.source)}</div>`).join("");
+    contact += (data.addresses || []).map(a =>
+      `<div class="row2"><strong>Address:</strong> ${esc(a.address)}${src(a.source)}</div>`).join("");
+    contact += `<div class="row2"><strong>Contact form:</strong>
+      ${data.contact_form && data.contact_form.found ? "yes" : "not found"}</div>`;
+    html += `<div class="hero-name">${esc(org.name || data.domain)}</div>
+      <div><a href="${esc(data.website)}" target="_blank"
+        rel="noopener noreferrer">${esc(data.website)}</a></div>
+      <div class="cards">
+        <section class="card"><h3>Owner + Designation</h3>${people}</section>
+        <section class="card"><h3>Business Emails</h3>${emailRows(data.business_emails)}</section>
+        <section class="card"><h3>Social Links</h3>${socials}</section>
+        <section class="card"><h3>Phone / Address / Form</h3>${contact}</section>
+        <section class="card"><h3>Flagged Personal-Looking Email</h3>
+          ${emailRows(data.personal_looking_emails || [])}</section>
+        <section class="card"><h3>Exposure Summary</h3><ul>${
+          data.exposure_summary.map(line => `<li>${esc(line)}</li>`).join("")}</ul></section>
+      </div>`;
+  } else if (data.grade) {
     html += `<p><span class="grade">${esc(data.grade)}</span>
       &nbsp;${data.score}/100 &middot; ${data.summary.pass} pass,
       ${data.summary.warn} warn, ${data.summary.fail} fail</p><table>`;
@@ -573,6 +636,8 @@ def handle_check(tool: str, value: str, hibp: bool = False) -> tuple[int, dict]:
             return 200, lookup_domain(value)
         if tool == "email":
             return 200, check_email(value)
+        if tool == "business":
+            return 200, check_business(value)
         if tool == "posture":
             return 200, check_website(value)
         if tool == "url":
