@@ -242,9 +242,30 @@ def _business_dashboard(data: dict, title: str, generated: str) -> str:
         f"<div class='row'><strong>Contact form:</strong> "
         f"{'yes, present on a published page' if form.get('found') else 'not found'}"
         f"{_source_line(form.get('source'))}</div>")
+    registrant = data.get("registrant_organization") or {}
+    if registrant.get("name"):
+        contact_rows += (f"<div class='row'><strong>Registrant "
+                         f"organization (public RDAP):</strong> "
+                         f"{_esc(registrant['name'])}</div>")
     if data.get("technology_hints"):
         contact_rows += ("<div class='row'><strong>Technology hints:</strong> "
                          + _esc(", ".join(data["technology_hints"])) + "</div>")
+
+    authors = data.get("published_authors") or []
+    author_rows = "".join(
+        f"<div class='row'><span class='name'>{_esc(a.get('name'))}</span> "
+        f"<span class='badge {_esc(str(a.get('confidence') or 'low').lower())}'>"
+        f"{_esc(a.get('confidence'))} confidence</span>"
+        f"<div class='muted'>{_esc(a.get('evidence'))}"
+        + ("; matches a published owner/founder name"
+           if a.get("matches_published_owner") else
+           "; author only, not assumed to be the owner")
+        + "</div>"
+        + (f"<div class='src'>Author page: {_safe_link(a['url'])}</div>"
+           if a.get("url") else "")
+        + _source_line(a.get("source")) + "</div>"
+        for a in authors) or \
+        "<p class='empty'>No published author found.</p>"
 
     summary = "".join(f"<li>{_esc(line)}</li>"
                       for line in data.get("exposure_summary") or [])
@@ -269,6 +290,7 @@ collected passively from the site's own public pages.</p></section>
 <section class="card"><h3>Social Links</h3>{social_rows}</section>
 <section class="card"><h3>Phone / Address / Contact Form</h3>
 {contact_rows}</section>
+<section class="card"><h3>Published Authors</h3>{author_rows}</section>
 <section class="card"><h3>Flagged Personal-Looking Email</h3>
 {email_rows(data.get("personal_looking_emails") or [],
             "None found. Personal-looking free-mail is never treated as "

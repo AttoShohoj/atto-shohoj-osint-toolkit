@@ -294,6 +294,13 @@ def main(argv: list[str] | None = None) -> int:
                 title = person["designation"] or "designation not publicly found"
                 print(f"Owner/founder: {person['name']} - {title} "
                       f"(confidence {person['confidence']}, source {person['source']})")
+            for author in d.get("published_authors") or []:
+                print(f"Published author (not assumed owner): "
+                      f"{author['name']}  (source {author['source']})")
+            registrant = d.get("registrant_organization") or {}
+            if registrant.get("name"):
+                print(f"Registrant organization (public RDAP): "
+                      f"{registrant['name']}")
             for email in d.get("business_emails") or []:
                 print(f"Business email: {email['email']}  (source {email['source']})")
             for email in d.get("personal_looking_emails") or []:

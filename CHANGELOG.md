@@ -4,6 +4,28 @@ All notable changes to the Atto Shohoj OSINT Toolkit are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow semantic versioning.
 
+## [0.5.0] - 2027-01-01
+
+### Added
+
+- Stronger published-info discovery in `business`, still passive and
+  public-only within a 12-request same-origin cap: more candidate pages
+  (our-team, meet-the-team, leadership, founder, management, humans.txt),
+  robots.txt sitemap hints, meta author and rel=author signals,
+  Twitter/X creator/site handles, microdata name/jobTitle, deeper
+  JSON-LD (founder/employee), team-card layouts, separator-free
+  designation patterns (e.g. "Proprietor Jane Doe") and Bangla
+  designation patterns (প্রতিষ্ঠাতা, মালিক, পরিচালক).
+- Public WordPress signals when a site exposes them: the
+  `/wp-json/wp/v2/users` author endpoint and linked RSS/Atom feed
+  authors, reported as published authors separate from owners and never
+  promoted to owner without independent corroboration. A 401/403 is
+  reported as not publicly accessible and never bypassed.
+- Public RDAP registrant organization (organization only, never a
+  person; privacy-protected records stay hidden), merged sources on
+  every finding, and published-author/registrant fields in the HTML
+  dashboard, web UI, CLI and lead CSV.
+
 ## [0.4.1] - 2027-01-01
 
 ### Changed

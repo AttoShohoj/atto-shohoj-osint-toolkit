@@ -246,3 +246,154 @@ class LogoBrandingTests(unittest.TestCase):
         self.assertNotIn("__ATTO_FAVICON_LINK__", page)
         self.assertIn("img-src data:", web.SECURITY_HEADERS[
             "Content-Security-Policy"])
+
+
+WP_HOME = """<!DOCTYPE html><html><head><title>WP Biz</title>
+<meta name="generator" content="WordPress 6.8">
+<meta name="author" content="Meta Author">
+<meta name="twitter:creator" content="@wpbiz">
+<link rel="alternate" type="application/rss+xml" href="/feed">
+</head><body>
+<link rel="stylesheet" href="/wp-content/themes/x/style.css">
+<h1>WP Biz</h1><a href="/our-team">Our Team</a>
+<footer>Proprietor Kamal Uddin</footer>
+</body></html>"""
+
+TEAM = """<!DOCTYPE html><html><head><title>Team</title></head><body>
+<div class="card"><h3>Sara Khan</h3><p>Chief Executive Officer</p></div>
+<div class="card"><h3>রহিম উদ্দিন</h3><p>প্রতিষ্ঠাতা: রহিম উদ্দিন</p></div>
+<div itemscope itemtype="https://schema.org/Person">
+ <span itemprop="name">Micro Person</span>
+ <span itemprop="jobTitle">Managing Director</span></div>
+</body></html>"""
+
+HUMANS = "/* TEAM */\nName: Human Person\nRole: Founder\n\nName: Second Human\nRole: Designer\n"
+FEED = """<?xml version="1.0"?><rss><channel><item>
+<dc:creator><![CDATA[Feed Writer]]></dc:creator></item></channel></rss>"""
+WP_USERS = ('[{"name":"Wp Author","slug":"wp-author",'
+            '"link":"https://wp.example/author/wp-author/"}]')
+ROBOTS = "User-agent: *\nSitemap: https://wp.example/sitemap.xml\n"
+SITEMAP = ("<urlset><url><loc>https://wp.example/leadership/</loc></url>"
+           "</urlset>")
+LEADERSHIP = """<!DOCTYPE html><html><body>
+<p>Leadership Person, Chairman</p></body></html>"""
+
+
+def wp_fetcher(users_status=200):
+    pages = {"/": WP_HOME, "/our-team": TEAM, "/humans.txt": HUMANS,
+             "/feed": FEED, "/robots.txt": ROBOTS,
+             "/sitemap.xml": SITEMAP, "/leadership/": LEADERSHIP,
+             "/leadership": LEADERSHIP}
+    base = make_fetcher(pages)
+
+    def fetch(url, timeout=8.0):
+        from urllib.parse import urlparse
+        if urlparse(url).path.rstrip("/").endswith("/wp-json/wp/v2/users"):
+            if users_status != 200:
+                return {"status": users_status, "url": url,
+                        "content_type": "application/json", "text": "",
+                        "error": f"HTTP {users_status}"}
+            return {"status": 200, "url": url,
+                    "content_type": "application/json", "text": WP_USERS}
+        return base(url, timeout)
+    return fetch
+
+
+class StrengthenedDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.result = check_business("wp.example", fetcher=wp_fetcher())
+
+    def test_wp_users_public_author_not_owner(self):
+        authors = {a["name"]: a for a in self.result["published_authors"]}
+        self.assertIn("Wp Author", authors)
+        self.assertEqual(authors["Wp Author"]["slug"], "wp-author")
+        self.assertFalse(authors["Wp Author"]["matches_published_owner"])
+        self.assertNotIn("Wp Author",
+                         [p["name"] for p in self.result["people"]])
+        self.assertEqual(
+            self.result["wordpress"]["users_endpoint_status"], 200)
+
+    def test_wp_users_403_respected(self):
+        result = check_business("wp.example", fetcher=wp_fetcher(403))
+        self.assertEqual(
+            result["wordpress"]["users_endpoint_status"], 403)
+        self.assertTrue(any("not publicly accessible" in n
+                            for n in result["notes"]))
+        self.assertNotIn("Wp Author",
+                         [a["name"] for a in result["published_authors"]])
+
+    def test_meta_author_and_twitter_handle(self):
+        authors = [a["name"] for a in self.result["published_authors"]]
+        self.assertIn("Meta Author", authors)
+        self.assertIn("Feed Writer", authors)
+        urls = [s["url"] for s in self.result["social_links"]]
+        self.assertIn("https://x.com/wpbiz", urls)
+
+    def test_team_card_microdata_and_bangla(self):
+        people = {p["name"]: p for p in self.result["people"]}
+        self.assertEqual(people["Sara Khan"]["designation"],
+                         "Chief Executive Officer")
+        self.assertEqual(people["Micro Person"]["designation"],
+                         "Managing Director")
+        self.assertEqual(people["Micro Person"]["confidence"], "high")
+        self.assertIn("রহিম উদ্দিন", people)
+
+    def test_humans_txt_and_proprietor_pattern(self):
+        people = {p["name"]: p for p in self.result["people"]}
+        self.assertEqual(people["Human Person"]["designation"], "Founder")
+        self.assertEqual(people["Kamal Uddin"]["designation"], "Proprietor")
+
+    def test_sitemap_discovery(self):
+        people = {p["name"]: p for p in self.result["people"]}
+        self.assertIn("Leadership Person", people)
+
+    def test_sources_merged(self):
+        for person in self.result["people"]:
+            self.assertTrue(person["sources"])
+            self.assertIn(person["source"], person["sources"])
+
+    def test_rdap_registrant_organization_only(self):
+        def rdap_fetch(url):
+            return {"entities": [{"roles": ["registrant"],
+                                  "vcardArray": ["vcard", [
+                                      ["fn", {}, "text", "Jane Doe"],
+                                      ["org", {}, "text", "Acme Widgets Ltd"]]]}]}
+        result = check_business("acme.example", fetcher=FULL,
+                                rdap_fetcher=rdap_fetch)
+        self.assertEqual(result["registrant_organization"]["name"],
+                         "Acme Widgets Ltd")
+        self.assertIn("Acme Widgets Ltd", lead_csv(result))
+
+    def test_rdap_privacy_protected_hidden(self):
+        def rdap_fetch(url):
+            return {"entities": [{"roles": ["registrant"],
+                                  "vcardArray": ["vcard", [
+                                      ["fn", {}, "text", "REDACTED FOR PRIVACY"],
+                                      ["org", {}, "text", "Contact Privacy Inc"]]]}]}
+        result = check_business("acme.example", fetcher=FULL,
+                                rdap_fetcher=rdap_fetch)
+        self.assertIsNone(result["registrant_organization"])
+
+    def test_authors_in_html_dashboard(self):
+        from osint_toolkit.report import html_report
+        page = html_report(self.result, "Public business information")
+        self.assertIn("Published Authors", page)
+        self.assertIn("Wp Author", page)
+        self.assertIn("not assumed to be the owner", page)
+
+
+class WpRedirectTests(unittest.TestCase):
+    def test_wp_users_redirect_not_parsed_as_page(self):
+        base = wp_fetcher()
+
+        def fetch(url, timeout=8.0):
+            from urllib.parse import urlparse
+            if urlparse(url).path.rstrip("/").endswith("/wp-json/wp/v2/users"):
+                return {"status": 200, "url": "https://wp.example/",
+                        "content_type": "text/html", "text": WP_HOME}
+            return base(url, timeout)
+        result = check_business("wp.example", fetcher=fetch)
+        self.assertTrue(any("redirected away" in n
+                            for n in result["notes"]))
+        self.assertNotIn("Wp Author",
+                         [a["name"] for a in result["published_authors"]])

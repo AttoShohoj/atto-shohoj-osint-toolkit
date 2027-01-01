@@ -46,12 +46,15 @@ $ python3 -m osint_toolkit scan yoursite.com --i-have-permission
 - **Recon in seconds:** username presence on ~40 public sites, phone
   parsing with Bangladesh prefixes, IP/domain RDAP + DNS, email
   MX/SPF/DMARC, subdomain discovery via Certificate Transparency.
-- **Published business info, with sources:** `business` reads only the
-  pages a business itself publishes (home, contact, about, team,
-  security.txt) and shows its published business email, social links,
-  phone/address and owner/founder name with designation, each with the
-  source page and a confidence level. Personal-looking free-mail is
-  flagged, never passed off as a business contact.
+- **Published business info, with sources:** `business` reads only what
+  a business itself publishes (home, contact, about, team, leadership,
+  founder, humans.txt, security.txt, robots/sitemap hints, and the
+  public WordPress author endpoint/feed when exposed), within a
+  12-request same-origin cap, and shows its published business email,
+  social links, phone/address, owner/founder name with designation and
+  published authors (kept separate from owners), each with source pages
+  and a confidence level. Personal-looking free-mail is flagged, never
+  passed off as a business contact.
 - **Posture score that teaches:** `posture` grades a site A-F and tells
   you exactly what to fix first, not just what failed.
 - **Pentester Mode, permission-gated:** port scan with banners, HTTP deep
@@ -130,7 +133,7 @@ so they can be fixed; it does not weaponise them.
 | `ip` | Reverse DNS + network registration | DNS + RDAP |
 | `domain` | A/AAAA/MX/NS/TXT/CNAME records + registration | DNS + RDAP |
 | `email` | Format, MX, SPF/DMARC presence, disposable-domain and role-account flags. No mail sent, no mailbox probing | DNS-over-HTTPS |
-| `business` | Published business email, social links, phone/address, contact-form presence and owner/founder name + designation, each with source and confidence; one-row lead CSV export | The site's own public pages (capped, same-origin) |
+| `business` | Published business email, social links, phone/address, contact-form presence, owner/founder name + designation, published authors and public RDAP registrant organization, each with sources and confidence; one-row lead CSV export | The site's own public pages/endpoints (12-request cap, same-origin) + public RDAP |
 | `url` | Redirect chain, TLS validity, phishing-pattern flags (IP host, punycode, `@` trick, subdomain stuffing) | Header-level requests |
 | `subdomains` | Your domain's subdomains via Certificate Transparency + small wordlist | crt.sh + DNS |
 | `hash` | Identify hash format (MD5, SHA family, bcrypt, Argon2, ...) | Offline |
@@ -177,12 +180,15 @@ Honest comparison with typical single-purpose OSINT tools:
 | Dependencies / API keys | Often required | None, stdlib only |
 | Stores your searches | Varies | Never |
 
-The `business` check only reports what a business published on its own
-pages. If the owner is not named there, or the domain registration is
-privacy-protected, it says so instead of guessing: no breach/leak data,
-no email-pattern guessing, no unmasking. Verify every result manually
-before contacting anyone, and use only the channels a business published
-for contact.
+The `business` check only reports what a business published itself.
+Published authors are not assumed to be owners, a WordPress author
+endpoint that answers 401/403 is reported as not publicly accessible and
+never bypassed, and only the registrant *organization* from the public
+RDAP record is shown, never a person. If the owner is not named in
+public, or the registration is privacy-protected, it says so instead of
+guessing: no breach/leak data, no email-pattern guessing, no unmasking.
+Verify every result manually before contacting anyone, and use only the
+channels a business published for contact.
 
 Limits, honestly: phone carrier is a prefix estimate (portability can
 change it), username matches do not prove identity, posture scores cover

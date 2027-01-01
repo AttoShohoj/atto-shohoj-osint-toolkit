@@ -111,11 +111,14 @@ def _summarise_rdap(data: dict) -> dict:
     for entity in data.get("entities", []):
         roles = entity.get("roles") or []
         name = None
+        org = None
         for item in entity.get("vcardArray", [None, []])[1]:
             if item and item[0] == "fn":
                 name = item[3]
-        if roles or name:
-            entities.append({"roles": roles, "name": name})
+            if item and item[0] == "org":
+                org = item[3][0] if isinstance(item[3], list) else item[3]
+        if roles or name or org:
+            entities.append({"roles": roles, "name": name, "org": org})
     if entities:
         summary["entities"] = entities
     nameservers = [ns.get("ldhName") for ns in data.get("nameservers", [])

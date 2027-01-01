@@ -317,7 +317,7 @@ const I18N = {
       email: ["Email", "Email address", "e.g. admin@example.com",
         "Format, MX, SPF and DMARC checks from public DNS. No mail is sent and no mailbox is probed."],
       business: ["Business", "Business domain or URL", "e.g. example.com",
-        "Published business contact email, social links and owner name with designation from the site's own public pages (home, contact, about, team, security.txt), each with its source. Personal-looking free-mail is flagged, never treated as a business contact."],
+        "Published business contact email, social links and owner name with designation from the site's own public pages (home, contact, about, team, leadership, founder, humans.txt, security.txt, public WordPress author endpoint), each with its source. Personal-looking free-mail is flagged, never treated as a business contact."],
       posture: ["Website Posture", "Your website domain", "e.g. example.com",
         "Security score for a site you own: TLS certificate, HTTPS redirect, security headers, SPF/DMARC/DKIM, security.txt."],
       url: ["URL", "Suspicious link", "e.g. https://example.com/login",
@@ -465,6 +465,14 @@ function show(data) {
        <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a>
        ${src(s.source)}</div>`).join("")
       : `<p class="note">No social profile links published.</p>`;
+    const authors = (data.published_authors || []).length ?
+      data.published_authors.map(a =>
+      `<div class="row2"><span class="person-name">${esc(a.name)}</span>
+       <span class="badge ${esc(a.confidence)}">${esc(a.confidence)} confidence</span>
+       <div class="note">${esc(a.evidence || "")}${a.matches_published_owner ?
+         "; matches a published owner/founder name" :
+         "; author only, not assumed to be the owner"}</div>${src(a.source)}</div>`).join("")
+      : `<p class="note">No published author found.</p>`;
     let contact = (data.phones || []).map(p =>
       `<div class="row2"><strong>Phone:</strong> ${esc(p.phone)}${src(p.source)}</div>`).join("");
     contact += (data.addresses || []).map(a =>
@@ -479,6 +487,7 @@ function show(data) {
         <section class="card"><h3>Business Emails</h3>${emailRows(data.business_emails)}</section>
         <section class="card"><h3>Social Links</h3>${socials}</section>
         <section class="card"><h3>Phone / Address / Form</h3>${contact}</section>
+        <section class="card"><h3>Published Authors</h3>${authors}</section>
         <section class="card"><h3>Flagged Personal-Looking Email</h3>
           ${emailRows(data.personal_looking_emails || [])}</section>
         <section class="card"><h3>Exposure Summary</h3><ul>${
