@@ -26,6 +26,7 @@ from .jwt_tool import analyse_jwt
 from .pentester import (fingerprint, http_deep_check, parse_ports,
                         scan_ports, takeover_hint, tls_deep_check)
 from .hash_id import identify_hash
+from .logo import favicon_link, logo_img
 from .network import lookup_domain, lookup_ip
 from .password import check_password
 from .phone import parse_phone
@@ -136,7 +137,10 @@ def validate_request(headers, bound_host: str | None = None,
 
 def render_page(token: str = SESSION_TOKEN) -> bytes:
     """The UI page with this server's session token embedded."""
-    return PAGE.replace(TOKEN_PLACEHOLDER, token).encode("utf-8")
+    page = (PAGE.replace(TOKEN_PLACEHOLDER, token)
+            .replace("__ATTO_FAVICON_LINK__", favicon_link())
+            .replace("__ATTO_LOGO_IMG__", logo_img()))
+    return page.encode("utf-8")
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -144,6 +148,7 @@ PAGE = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atto Shohoj OSINT Toolkit</title>
+__ATTO_FAVICON_LINK__
 <style>
   :root { --bg:#0b0f1a; --panel:#131a2e; --panel2:#0f1626; --line:#263354;
           --text:#eef2ff; --muted:#a7b3d1; --accent:#8b5cf6; --accent2:#22d3ee;
@@ -155,9 +160,10 @@ PAGE = r"""<!DOCTYPE html>
                     radial-gradient(800px 400px at 0% 0%,#083344 0%,transparent 55%),var(--bg); }
   .wrap { max-width:920px; margin:0 auto; padding:30px 18px 56px; }
   .brand { display:flex; align-items:center; gap:14px; }
-  .logo { width:52px; height:52px; border-radius:14px; display:grid; place-items:center;
-          font-weight:800; font-size:26px; color:#fff; flex:none;
-          background:linear-gradient(135deg,var(--accent),var(--accent2)); }
+  .logo { width:56px; height:56px; border-radius:15px; display:grid; place-items:center;
+          flex:none; background:#fff; padding:5px;
+          box-shadow:0 0 0 1px var(--line); }
+  .logo-img { width:100%; height:100%; object-fit:contain; display:block; }
   h1 { margin:0; font-size:25px; }
   .sub { color:var(--muted); margin-top:2px; font-size:14px; }
   .lang { margin-left:auto; display:flex; gap:6px; }
@@ -230,7 +236,7 @@ PAGE = r"""<!DOCTYPE html>
 <body>
 <div class="wrap">
   <div class="brand">
-    <div class="logo">A</div>
+    <div class="logo">__ATTO_LOGO_IMG__</div>
     <div>
       <h1>ATTO SHOHOJ OSINT Toolkit</h1>
       <div class="sub" id="tagline"></div>
@@ -568,7 +574,12 @@ $("dl-html").onclick = () => lastData && download(
    <style>body{font-family:system-ui;background:#0b0f1a;color:#eef2ff;
    padding:32px}pre{white-space:pre-wrap;background:#131a2e;padding:20px;
    border-radius:14px;border:1px solid #263354}</style></head><body>
-   <h1>ATTO SHOHOJ OSINT Toolkit</h1><h2>${current} report</h2>
+   <div style="display:flex;gap:14px;align-items:center">
+   <div style="width:56px;height:56px;border-radius:15px;background:#fff;
+   padding:5px;box-sizing:border-box"><img alt="Atto Shohoj logo"
+   style="width:100%;height:100%;object-fit:contain"
+   src="${document.querySelector(".logo-img").src}"></div>
+   <h1>ATTO SHOHOJ OSINT Toolkit</h1></div><h2>${current} report</h2>
    <pre>${esc(JSON.stringify(lastData, null, 2))}</pre>
    <p>Authorized-use report. Public data only; verify manually.</p>
    </body></html>`, "text/html");

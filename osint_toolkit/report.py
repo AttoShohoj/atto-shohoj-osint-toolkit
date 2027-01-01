@@ -6,6 +6,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .logo import favicon_link, logo_img
+
 
 def _render(value, depth: int = 0) -> str:
     if isinstance(value, dict):
@@ -39,14 +41,16 @@ def html_report(data: dict, title: str) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} - Atto Shohoj OSINT Toolkit</title>
+{favicon_link()}
 <style>
  body {{ font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
         background:#0b0f1a; color:#eef2ff; margin:0; padding:32px 18px; }}
  .wrap {{ max-width:860px; margin:0 auto; }}
  .brand {{ display:flex; gap:14px; align-items:center; margin-bottom:8px; }}
- .logo {{ width:48px; height:48px; border-radius:13px; display:grid;
-          place-items:center; font-weight:800; font-size:24px; color:#fff;
-          background:linear-gradient(135deg,#8b5cf6,#22d3ee); }}
+ .logo {{ width:52px; height:52px; border-radius:14px; display:grid;
+          place-items:center; flex:none; background:#fff; padding:5px;
+          box-shadow:0 0 0 1px #263354; }}
+ .logo-img {{ width:100%; height:100%; object-fit:contain; display:block; }}
  h1 {{ font-size:22px; margin:0; }} .sub {{ color:#a7b3d1; font-size:13px; }}
  .panel {{ background:#131a2e; border:1px solid #263354; border-radius:16px;
            padding:20px; margin-top:18px; }}
@@ -58,7 +62,7 @@ def html_report(data: dict, title: str) -> str:
           margin:8px 0; }}
  footer {{ color:#a7b3d1; font-size:12px; margin-top:20px; text-align:center; }}
 </style></head><body><div class="wrap">
-<div class="brand"><div class="logo">A</div><div>
+<div class="brand"><div class="logo">{logo_img()}</div><div>
 <h1>ATTO SHOHOJ OSINT Toolkit</h1>
 <div class="sub">{html.escape(title)} &bull; generated {generated}</div>
 </div></div>
@@ -96,9 +100,9 @@ _DASH_CSS = """
   color:var(--text);margin:0;padding:34px 18px 48px}
  .wrap{max-width:1040px;margin:0 auto}
  .brand{display:flex;gap:14px;align-items:center}
- .logo{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;
-  font-weight:800;font-size:26px;color:#fff;flex:none;
-  background:linear-gradient(135deg,var(--accent),var(--accent2))}
+ .logo{width:56px;height:56px;border-radius:15px;display:grid;place-items:center;
+  flex:none;background:#fff;padding:5px;box-shadow:0 0 0 1px var(--line)}
+ .logo-img{width:100%;height:100%;object-fit:contain;display:block}
  h1{font-size:24px;margin:0;letter-spacing:.02em}
  .sub{color:var(--muted);font-size:13px;margin-top:3px}
  .hero{margin-top:22px;padding:24px;border-radius:18px;border:1px solid var(--line);
@@ -168,8 +172,9 @@ def _dash_shell(title: str, generated: str, body: str) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_esc(title)} - Atto Shohoj OSINT Toolkit</title>
+{favicon_link()}
 <style>{_DASH_CSS}</style></head><body><div class="wrap">
-<div class="brand"><div class="logo">A</div><div>
+<div class="brand"><div class="logo">{logo_img()}</div><div>
 <h1>ATTO SHOHOJ OSINT Toolkit</h1>
 <div class="sub">{_esc(title)} &bull; generated {generated} &bull;
 public data only</div></div></div>

@@ -4,6 +4,15 @@ All notable changes to the Atto Shohoj OSINT Toolkit are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow semantic versioning.
 
+## [0.4.1] - 2027-01-01
+
+### Changed
+
+- The real Atto Shohoj purple A site logo now appears in the HTML
+  dashboard report header (business and posture reports), the web UI
+  header, and as the favicon in both. The mark is embedded as a data
+  URI, so reports stay fully standalone with no external assets.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

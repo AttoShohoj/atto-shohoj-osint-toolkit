@@ -255,6 +255,7 @@ osint_toolkit/
   jwt_tool.py     offline JWT analyzer
   codec.py        encoder/decoder toolbox
   report.py       JSON/HTML report export
+  logo.py         embedded Atto Shohoj site logo (data URI)
   cli.py          command line interface
   web.py          local web UI (English/Bangla, token + Host/Origin checks)
 tests/            offline unit tests (network mocked)

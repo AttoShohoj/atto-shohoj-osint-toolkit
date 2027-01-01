@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atto-shohoj-osint-toolkit"
-version = "0.4.0"
+version = "0.4.1"
 description = "Public-data OSINT checks (phone, username, IP, domain) for authorized investigation. Standard library only."
 readme = "README.md"
 requires-python = ">=3.10"

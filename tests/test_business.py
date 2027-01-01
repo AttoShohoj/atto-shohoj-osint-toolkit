@@ -215,3 +215,34 @@ class BusinessHtmlReportTests(unittest.TestCase):
         self.assertIn("82/100", page)
         self.assertNotIn("<img src=x", page)
         self.assertIn("&lt;img", page)
+
+
+class LogoBrandingTests(unittest.TestCase):
+    def test_logo_in_business_and_posture_reports(self):
+        from osint_toolkit.logo import LOGO_DATA_URI
+        from osint_toolkit.report import html_report
+        result = check_business("acme.example", fetcher=FULL)
+        page = html_report(result, "Public business information")
+        self.assertIn("logo-img", page)
+        self.assertIn('alt="Atto Shohoj logo"', page)
+        self.assertIn(LOGO_DATA_URI, page)
+        self.assertIn('rel="icon"', page)
+        posture = {"domain": "acme.example", "grade": "A", "score": 95,
+                   "summary": {"pass": 10, "warn": 0, "fail": 0},
+                   "checks": [], "notes": []}
+        page = html_report(posture, "Website posture report")
+        self.assertIn(LOGO_DATA_URI, page)
+        self.assertIn('rel="icon"', page)
+
+    def test_logo_in_web_ui(self):
+        from osint_toolkit import web
+        from osint_toolkit.logo import LOGO_DATA_URI
+        page = web.render_page("test-token").decode("utf-8")
+        self.assertIn("logo-img", page)
+        self.assertIn('alt="Atto Shohoj logo"', page)
+        self.assertIn(LOGO_DATA_URI, page)
+        self.assertIn('rel="icon"', page)
+        self.assertNotIn("__ATTO_LOGO_IMG__", page)
+        self.assertNotIn("__ATTO_FAVICON_LINK__", page)
+        self.assertIn("img-src data:", web.SECURITY_HEADERS[
+            "Content-Security-Policy"])
